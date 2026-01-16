@@ -229,9 +229,10 @@
             x: canvas.width / 2,
             y: canvas.height / 2,
             size: ballSize,
-            speedX: 6,
-            speedY: 4,
-            maxSpeed: 12
+            speedX: 3,
+            speedY: 2,
+            maxSpeed: 14,
+            acceleration: 0.5
         };
 
         // Klaviatura holati
@@ -265,8 +266,10 @@
         function resetBall() {
             ball.x = canvas.width / 2;
             ball.y = canvas.height / 2;
-            ball.speedX = -ball.speedX;
-            ball.speedY = (Math.random() - 0.5) * 8;
+            // Sekin tezlikdan boshlanadi
+            const direction = ball.speedX > 0 ? -1 : 1;
+            ball.speedX = 3 * direction;
+            ball.speedY = (Math.random() - 0.5) * 3;
         }
 
         // To'qnashuvni tekshirish

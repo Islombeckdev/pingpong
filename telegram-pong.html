@@ -255,9 +255,11 @@
             x: canvas.width / 2,
             y: canvas.height / 2,
             size: ballSize,
-            speedX: canvas.width * 0.012,
-            speedY: canvas.height * 0.01,
-            maxSpeed: canvas.width * 0.025
+            speedX: canvas.width * 0.006,
+            speedY: canvas.height * 0.005,
+            maxSpeed: canvas.width * 0.028,
+            initialSpeed: canvas.width * 0.006,
+            acceleration: 0.4
         };
 
         // Boshqaruv
@@ -336,8 +338,10 @@
         function resetBall() {
             ball.x = canvas.width / 2;
             ball.y = canvas.height / 2;
-            ball.speedX = -ball.speedX;
-            ball.speedY = (Math.random() - 0.5) * canvas.height * 0.02;
+            // Sekin tezlikdan boshlanadi
+            const direction = ball.speedX > 0 ? -1 : 1;
+            ball.speedX = ball.initialSpeed * direction;
+            ball.speedY = (Math.random() - 0.5) * canvas.height * 0.008;
         }
 
         function collision(b, p) {
