@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pong - Telegram</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: var(--tg-theme-bg-color, #1a1a2e);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+        }
+        .game-container {
+            text-align: center;
+            width: 100%;
+            max-width: 500px;
+            padding: 10px;
+        }
+        h1 {
+            color: var(--tg-theme-button-color, #00ff88);
+            margin-bottom: 10px;
+            font-size: 24px;
+            text-shadow: 0 0 10px var(--tg-theme-button-color, #00ff88);
+        }
+        .canvas-wrapper {
+            position: relative;
+            display: inline-block;
+            width: 100%;
+        }
+        canvas {
+            border: 3px solid var(--tg-theme-button-color, #00ff88);
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.2);
+            width: 100%;
+            max-width: 100%;
+        }
+        .score {
+            color: var(--tg-theme-text-color, #fff);
+            font-size: 18px;
+            margin-top: 10px;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 15px;
+        }
+        .control-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            border: 3px solid var(--tg-theme-button-color, #00ff88);
+            background: rgba(0, 255, 136, 0.1);
+            color: var(--tg-theme-button-color, #00ff88);
+            font-size: 28px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.1s;
+        }
+        .control-btn:active {
+            background: var(--tg-theme-button-color, #00ff88);
+            color: var(--tg-theme-bg-color, #1a1a2e);
+            transform: scale(0.95);
+        }
+        .pause-btn {
+            width: 50px;
+            height: 50px;
+            font-size: 20px;
+        }
+        .pause-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            border-radius: 10px;
+        }
+        .pause-text {
+            color: var(--tg-theme-button-color, #00ff88);
+            font-size: 32px;
+            text-shadow: 0 0 15px var(--tg-theme-button-color, #00ff88);
+        }
+        .pause-hint {
+            color: var(--tg-theme-hint-color, #888);
+            font-size: 14px;
+            margin-top: 10px;
+        }
+        .shake {
+            animation: shake 0.15s;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-3px); }
+            75% { transform: translateX(3px); }
+        }
+        .instructions {
+            color: var(--tg-theme-hint-color, #888);
+            font-size: 12px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>PONG</h1>
+        <div class="canvas-wrapper" id="canvasWrapper">
+            <canvas id="pong"></canvas>
+            <div class="pause-overlay" id="pauseOverlay" style="display: none;">
+                <div class="pause-text">PAUZA</div>
+                <div class="pause-hint">Davom etish uchun bosing</div>
+            </div>
+        </div>
+        <div class="score">
+            <span id="player1">Siz: 0</span> | <span id="computer">Bot: 0</span>
+        </div>
+        <div class="controls">
+            <button class="control-btn" id="upBtn">&#9650;</button>
+            <button class="control-btn pause-btn" id="pauseBtn">&#10074;&#10074;</button>
+            <button class="control-btn" id="downBtn">&#9660;</button>
+        </div>
+        <div class="instructions">Tugmalarni bosib turing yoki suring</div>
+    </div>
+
+    <script>
+        // Telegram Web App
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+            tg.ready();
+            tg.expand();
+        }
+
+        const canvas = document.getElementById('pong');
+        const ctx = canvas.getContext('2d');
+
+        // Responsive canvas
+        function resizeCanvas() {
+            const container = document.querySelector('.game-container');
+            const width = Math.min(container.clientWidth - 20, 500);
+            const height = width * 0.6;
+            canvas.width = width;
+            canvas.height = height;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Ovoz tizimi - biliard ovozi
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function billiardClickSound(pitch = 1, volume = 0.5) {
+            const t = audioCtx.currentTime;
+
+            const osc1 = audioCtx.createOscillator();
+            const gain1 = audioCtx.createGain();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(1800 * pitch, t);
+            osc1.frequency.exponentialRampToValueAtTime(800 * pitch, t + 0.03);
+            gain1.gain.setValueAtTime(volume, t);
+            gain1.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+            osc1.connect(gain1);
+            gain1.connect(audioCtx.destination);
+            osc1.start(t);
+            osc1.stop(t + 0.05);
+
+            const osc2 = audioCtx.createOscillator();
+            const gain2 = audioCtx.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(3200 * pitch, t);
+            osc2.frequency.exponentialRampToValueAtTime(1500 * pitch, t + 0.02);
+            gain2.gain.setValueAtTime(volume * 0.3, t);
+            gain2.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+            osc2.connect(gain2);
+            gain2.connect(audioCtx.destination);
+            osc2.start(t);
+            osc2.stop(t + 0.04);
+
+            const osc3 = audioCtx.createOscillator();
+            const gain3 = audioCtx.createGain();
+            osc3.type = 'sine';
+            osc3.frequency.setValueAtTime(200 * pitch, t);
+            gain3.gain.setValueAtTime(volume * 0.4, t);
+            gain3.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+            osc3.connect(gain3);
+            gain3.connect(audioCtx.destination);
+            osc3.start(t);
+            osc3.stop(t + 0.06);
+        }
+
+        function paddleHitSound() { billiardClickSound(1.0, 0.5); }
+        function wallHitSound() { billiardClickSound(0.8, 0.35); }
+        function scoreSound(isPlayer) {
+            if (isPlayer) {
+                billiardClickSound(1.0, 0.4);
+                setTimeout(() => billiardClickSound(1.25, 0.4), 100);
+                setTimeout(() => billiardClickSound(1.5, 0.5), 200);
+            } else {
+                billiardClickSound(1.0, 0.35);
+                setTimeout(() => billiardClickSound(0.7, 0.3), 150);
+            }
+        }
+
+        // Vibratsiya
+        function vibrate(pattern) {
+            if (navigator.vibrate) navigator.vibrate(pattern);
+            if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+            const wrapper = document.getElementById('canvasWrapper');
+            wrapper.classList.add('shake');
+            setTimeout(() => wrapper.classList.remove('shake'), 150);
+        }
+
+        // O'yin elementlari
+        const paddleWidth = canvas.width * 0.025;
+        const paddleHeight = canvas.height * 0.2;
+        const ballSize = canvas.width * 0.025;
+
+        const player = {
+            x: 15,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            speed: canvas.height * 0.025
+        };
+
+        const computer = {
+            x: canvas.width - 15 - paddleWidth,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            speed: canvas.height * 0.012
+        };
+
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            size: ballSize,
+            speedX: canvas.width * 0.012,
+            speedY: canvas.height * 0.01,
+            maxSpeed: canvas.width * 0.025
+        };
+
+        // Boshqaruv
+        let isPaused = false;
+        let moveUp = false;
+        let moveDown = false;
+        const pauseOverlay = document.getElementById('pauseOverlay');
+
+        // Touch va mouse boshqaruv
+        const upBtn = document.getElementById('upBtn');
+        const downBtn = document.getElementById('downBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+
+        function handleStart(isUp) {
+            audioCtx.resume();
+            if (isUp) moveUp = true;
+            else moveDown = true;
+        }
+        function handleEnd(isUp) {
+            if (isUp) moveUp = false;
+            else moveDown = false;
+        }
+
+        upBtn.addEventListener('touchstart', (e) => { e.preventDefault(); handleStart(true); });
+        upBtn.addEventListener('touchend', () => handleEnd(true));
+        upBtn.addEventListener('mousedown', () => handleStart(true));
+        upBtn.addEventListener('mouseup', () => handleEnd(true));
+        upBtn.addEventListener('mouseleave', () => handleEnd(true));
+
+        downBtn.addEventListener('touchstart', (e) => { e.preventDefault(); handleStart(false); });
+        downBtn.addEventListener('touchend', () => handleEnd(false));
+        downBtn.addEventListener('mousedown', () => handleStart(false));
+        downBtn.addEventListener('mouseup', () => handleEnd(false));
+        downBtn.addEventListener('mouseleave', () => handleEnd(false));
+
+        pauseBtn.addEventListener('click', togglePause);
+        pauseOverlay.addEventListener('click', togglePause);
+
+        // Klaviatura
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'w' || e.key === 'ArrowUp') moveUp = true;
+            if (e.key === 's' || e.key === 'ArrowDown') moveDown = true;
+            if (e.key === ' ' || e.key === 'p') togglePause();
+        });
+        document.addEventListener('keyup', (e) => {
+            if (e.key === 'w' || e.key === 'ArrowUp') moveUp = false;
+            if (e.key === 's' || e.key === 'ArrowDown') moveDown = false;
+        });
+
+        // Canvas touch - surish
+        let touchY = null;
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            audioCtx.resume();
+            touchY = e.touches[0].clientY;
+        });
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (touchY !== null) {
+                const newY = e.touches[0].clientY;
+                const delta = touchY - newY;
+                player.y -= delta * 1.5;
+                player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
+                touchY = newY;
+            }
+        });
+        canvas.addEventListener('touchend', () => { touchY = null; });
+
+        function togglePause() {
+            isPaused = !isPaused;
+            pauseOverlay.style.display = isPaused ? 'flex' : 'none';
+            pauseBtn.innerHTML = isPaused ? '&#9658;' : '&#10074;&#10074;';
+            if (!isPaused) audioCtx.resume();
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speedX = -ball.speedX;
+            ball.speedY = (Math.random() - 0.5) * canvas.height * 0.02;
+        }
+
+        function collision(b, p) {
+            return b.x - b.size < p.x + p.width &&
+                   b.x + b.size > p.x &&
+                   b.y - b.size < p.y + p.height &&
+                   b.y + b.size > p.y;
+        }
+
+        function update() {
+            if (isPaused) return;
+
+            // O'yinchi harakati
+            if (moveUp) player.y -= player.speed;
+            if (moveDown) player.y += player.speed;
+            player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
+
+            // Kompyuter AI
+            const computerCenter = computer.y + computer.height / 2;
+            if (computerCenter < ball.y - 20) computer.y += computer.speed;
+            else if (computerCenter > ball.y + 20) computer.y -= computer.speed;
+            computer.y = Math.max(0, Math.min(canvas.height - computer.height, computer.y));
+
+            // To'p
+            ball.x += ball.speedX;
+            ball.y += ball.speedY;
+
+            // Devorlar
+            if (ball.y - ball.size < 0 || ball.y + ball.size > canvas.height) {
+                ball.speedY = -ball.speedY;
+                wallHitSound();
+            }
+
+            // O'yinchi to'qnashuvi
+            if (collision(ball, player)) {
+                let collidePoint = (ball.y - (player.y + player.height / 2)) / (player.height / 2);
+                let angle = collidePoint * Math.PI / 4;
+                ball.speedX = Math.min(Math.abs(ball.speedX) + 0.5, ball.maxSpeed);
+                ball.speedY = ball.speedX * Math.tan(angle);
+                paddleHitSound();
+                vibrate(30);
+            }
+
+            // Kompyuter to'qnashuvi
+            if (collision(ball, computer)) {
+                let collidePoint = (ball.y - (computer.y + computer.height / 2)) / (computer.height / 2);
+                let angle = collidePoint * Math.PI / 4;
+                ball.speedX = -Math.min(Math.abs(ball.speedX) + 0.5, ball.maxSpeed);
+                ball.speedY = -ball.speedX * Math.tan(angle);
+                paddleHitSound();
+                vibrate(30);
+            }
+
+            // Gol
+            if (ball.x - ball.size < 0) {
+                computer.score++;
+                document.getElementById('computer').textContent = 'Bot: ' + computer.score;
+                scoreSound(false);
+                vibrate([50, 30, 50]);
+                resetBall();
+            } else if (ball.x + ball.size > canvas.width) {
+                player.score++;
+                document.getElementById('player1').textContent = 'Siz: ' + player.score;
+                scoreSound(true);
+                vibrate([30, 20, 30, 20, 50]);
+                resetBall();
+            }
+        }
+
+        function draw() {
+            const bgColor = getComputedStyle(document.body).getPropertyValue('--tg-theme-bg-color') || '#1a1a2e';
+            const accentColor = getComputedStyle(document.body).getPropertyValue('--tg-theme-button-color') || '#00ff88';
+
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // O'rta chiziq
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = accentColor;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // O'yinchi
+            ctx.fillStyle = accentColor;
+            ctx.shadowColor = accentColor;
+            ctx.shadowBlur = 10;
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            // Kompyuter
+            ctx.fillStyle = '#ff6b6b';
+            ctx.shadowColor = '#ff6b6b';
+            ctx.fillRect(computer.x, computer.y, computer.width, computer.height);
+
+            // To'p
+            ctx.fillStyle = '#fff';
+            ctx.shadowColor = '#fff';
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
