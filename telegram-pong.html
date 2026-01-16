@@ -120,14 +120,6 @@
             margin-top: 10px;
             text-align: center;
         }
-        .shake {
-            animation: shake 0.12s;
-        }
-        @keyframes shake {
-            0%, 100% { transform: translateX(-50%); }
-            25% { transform: translateX(calc(-50% - 4px)); }
-            75% { transform: translateX(calc(-50% + 4px)); }
-        }
     </style>
 </head>
 <body>
@@ -237,13 +229,10 @@
             }
         }
 
-        // Vibratsiya
+        // Vibratsiya (faqat haptic, ekran silkinishsiz)
         function vibrate(pattern) {
             if (navigator.vibrate) navigator.vibrate(pattern);
             if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
-            const canvasWrapper = document.getElementById('canvasWrapper');
-            canvasWrapper.classList.add('shake');
-            setTimeout(() => canvasWrapper.classList.remove('shake'), 120);
         }
 
         // O'yin elementlari
